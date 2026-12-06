@@ -27,9 +27,10 @@ function snapshots(raw: unknown): { tabs: TabSnapshot[]; active: number } | null
   const tabs: TabSnapshot[] = [];
   for (const t of r.tabs.slice(0, MAX_TABS)) {
     if (!t || typeof t !== "object") continue;
-    const s = t as { kind?: unknown; host?: unknown; layout?: unknown };
+    const s = t as { kind?: unknown; host?: unknown; layout?: unknown; profile?: unknown };
     if (s.kind === "files" && typeof s.host === "string") tabs.push({ kind: "files", host: s.host });
     else if (s.kind === "term" && s.layout && typeof s.layout === "object") tabs.push({ kind: "term", layout: s.layout });
+    else if (s.kind === "db" && typeof s.profile === "string") tabs.push({ kind: "db", profile: s.profile });
   }
   return { tabs, active: typeof r.active === "number" ? r.active : -1 };
 }

@@ -261,7 +261,7 @@
     var sclock = $("[data-sclock]", bar);
     var pend = $("[data-pend]", bar);
     var queued = false;
-    var order = ["vault", "network", "fleet", "keyboard", "keys", "limits", "security", "more"];
+    var order = ["vault", "network", "fleet", "databases", "keyboard", "keys", "limits", "security", "more"];
     var pending = false;
     var pendTimer = 0;
 
@@ -309,7 +309,7 @@
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (pending) {
         clear();
-        if (/^[1-8]$/.test(e.key)) {
+        if (/^[1-9]$/.test(e.key)) {
           e.preventDefault();
           go(order[Number(e.key) - 1]);
         } else if (e.key === "g") {

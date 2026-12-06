@@ -19,8 +19,8 @@ use crate::envelope::{self, Bundle, HEADER_LEN, KeyHeader, Sealed};
 use crate::kdf::KdfParams;
 use crate::model::sealed::Sealed as _;
 use crate::model::{
-    Entry, HostProfile, IdentityKey, KnownHost, LIVE_TABLES, Record, Snippet, SyncTarget,
-    Tombstone, TunnelSpec,
+    DbProfile, DbScript, Entry, HostProfile, IdentityKey, KnownHost, LIVE_TABLES, Record, Snippet,
+    SyncTarget, Tombstone, TunnelSpec,
 };
 use crate::{Id, Result, VaultError, codec, crypto};
 
@@ -280,6 +280,8 @@ fn store(txn: &WriteTransaction, cipher: &XChaCha20Poly1305, entry: &Entry) -> R
         Entry::KnownHost(r) => insert(txn, cipher, r),
         Entry::SyncTarget(r) => insert(txn, cipher, r),
         Entry::Tombstone(r) => insert(txn, cipher, r),
+        Entry::Database(r) => insert(txn, cipher, r),
+        Entry::Script(r) => insert(txn, cipher, r),
     }
 }
 
@@ -874,6 +876,8 @@ impl Vault {
         gather::<Snippet>(&txn, cipher, &mut out, skipped)?;
         gather::<KnownHost>(&txn, cipher, &mut out, skipped)?;
         gather::<SyncTarget>(&txn, cipher, &mut out, skipped)?;
+        gather::<DbProfile>(&txn, cipher, &mut out, skipped)?;
+        gather::<DbScript>(&txn, cipher, &mut out, skipped)?;
         gather::<Tombstone>(&txn, cipher, &mut out, skipped)?;
         Ok(out)
     }

@@ -86,6 +86,23 @@ const COMMANDS: &[&str] = &[
     "save_download",
     "vault_audit",
     "recording_save",
+    "db_profiles_list",
+    "db_profile_save",
+    "db_profile_delete",
+    "db_scripts_list",
+    "db_script_save",
+    "db_script_delete",
+    "db_open",
+    "db_test",
+    "db_close",
+    "db_cancel",
+    "db_run",
+    "db_schemas",
+    "db_tables",
+    "db_columns",
+    "db_use",
+    "db_sessions",
+    "export_save",
 ];
 
 fn main() {

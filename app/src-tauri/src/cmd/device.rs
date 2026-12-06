@@ -1,7 +1,9 @@
-use tauri::AppHandle;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, State};
 
+use super::{AppState, blocking};
 use crate::error::{AppError, CmdResult};
+use crate::grants::Access;
 
 const MAX_DOWNLOAD: usize = 64 << 20;
 const MAX_TEXT: usize = 200;
@@ -20,10 +22,27 @@ fn file_name(name: &str) -> CmdResult<String> {
         .collect();
     let clean = clean.trim_start_matches('.');
     let (stem, ext) = clean.rsplit_once('.').unwrap_or((clean, ""));
-    if stem.is_empty() || !matches!(ext, "cast" | "txt") {
-        return Err(AppError::invalid("only .cast and .txt files can be saved"));
+    if stem.is_empty() || mime(ext).is_none() {
+        return Err(AppError::invalid(
+            "only .cast, .txt, .csv, .tsv, .json, .sql, .md and .html files can be saved",
+        ));
     }
     Ok(clean.to_owned())
+}
+
+/// The media type of each kind of file Citadel saves.
+fn mime(ext: &str) -> Option<&'static str> {
+    Some(match ext {
+        "cast" => "application/x-asciicast",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "tsv" => "text/tab-separated-values",
+        "json" => "application/json",
+        "sql" => "application/sql",
+        "md" => "text/markdown",
+        "html" => "text/html",
+        _ => return None,
+    })
 }
 
 #[cfg(target_os = "android")]
@@ -92,11 +111,10 @@ mod native {
     }
 
     pub fn save(app: &AppHandle, name: &str, content: &str) -> CmdResult<String> {
-        let mime = if name.ends_with(".cast") {
-            "application/x-asciicast"
-        } else {
-            "text/plain"
-        };
+        let mime = name
+            .rsplit_once('.')
+            .and_then(|(_, ext)| super::mime(ext))
+            .unwrap_or("text/plain");
         let saved: Saved = plugin(app)
             .0
             .run_mobile_plugin(
@@ -168,6 +186,34 @@ pub async fn save_download(app: AppHandle, name: String, content: String) -> Cmd
     native::save(&app, &name, &content)
 }
 
+/// Writes an export (query results, a report) to a file the user picked on the desktop.
+#[tauri::command]
+pub async fn export_save(
+    state: State<'_, AppState>,
+    target: String,
+    content: String,
+) -> CmdResult<u64> {
+    let path = state.0.grants.redeem(&target, Access::Write)?;
+    if content.len() > MAX_DOWNLOAD {
+        return Err(AppError::invalid("file exceeds 64 MiB"));
+    }
+    blocking(move || {
+        let parent = path
+            .parent()
+            .filter(|p| p.is_dir())
+            .ok_or(AppError::NotFound("directory"))?;
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("export");
+        let tmp = parent.join(format!(".{name}.part"));
+        crate::safety::write_private(&tmp, content.as_bytes())?;
+        std::fs::rename(&tmp, &path)?;
+        Ok(content.len() as u64)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,6 +231,8 @@ mod tests {
         assert_eq!(file_name("db 1/log.txt").unwrap(), "db_1_log.txt");
         assert!(file_name(".cast").is_err());
         assert!(file_name("evil.sh").is_err());
+        assert_eq!(file_name("orders 2026.csv").unwrap(), "orders_2026.csv");
+        assert!(file_name("report.html").is_ok());
         assert!(file_name("noext").is_err());
     }
 }

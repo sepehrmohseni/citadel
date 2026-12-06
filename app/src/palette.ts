@@ -1,12 +1,15 @@
 import { api } from "./api";
 import { fuzzy, h, icon, kbd } from "./dom";
 import { focusTab, go, listTabs, openFiles, openTerminal } from "./shell";
-import { hosts, refreshHosts, snippets } from "./store";
+import { databases, hosts, refreshHosts, snippets } from "./store";
 import { parseSsh } from "./target";
 import { visibleTerminal, sendText } from "./terminal";
 import { reportBug } from "./report";
 import { checkForUpdates } from "./updates";
 import { fail, toast } from "./ui";
+import { editConnection } from "./views/databases";
+import { requestHealthReport } from "./views/fleet";
+import { openDbTab } from "./views/dbtab";
 import { hostForm } from "./views/hosts";
 import { openSettings } from "./views/settings";
 
@@ -59,6 +62,16 @@ function items(): Item[] {
     out.push({ group: "Hosts", title: x.label, hint: addr, icon: "terminal", keywords: `${addr} ${x.tags.join(" ")} ${x.workspace ?? ""} ssh connect`, run: () => openTerminal(x.id) });
     out.push({ group: "Files", title: `${x.label} files`, hint: addr, icon: "folder", keywords: `${addr} sftp files browse`, run: () => openFiles(x.id) });
   }
+  for (const d of databases.get()) {
+    out.push({
+      group: "Databases",
+      title: d.label,
+      hint: `${d.engine === "mysql" ? "MySQL" : "PostgreSQL"} · ${d.user}@${d.host}:${d.port}${d.database ? `/${d.database}` : ""}${d.tone !== "plain" ? ` · ${d.tone}` : ""}`,
+      icon: "database",
+      keywords: `sql query database db ${d.engine} ${d.workspace ?? ""} ${d.tone}`,
+      run: () => openDbTab(d),
+    });
+  }
   const term = visibleTerminal();
   for (const s of snippets.get()) {
     out.push({
@@ -80,6 +93,12 @@ function items(): Item[] {
   const actions: Item[] = [
     { group: "Actions", title: "New host", icon: "plus", run: () => hostForm() },
     { group: "Actions", title: "Fleet run", icon: "fleet", keywords: "run command many hosts parallel exec", run: () => go("fleet") },
+    { group: "Actions", title: "Server health report", icon: "chart", keywords: "report disk memory load uptime os fleet health", run: () => {
+        requestHealthReport();
+        go("fleet");
+      } },
+    { group: "Actions", title: "Databases", icon: "database", keywords: "sql postgres mysql mariadb query", run: () => go("databases") },
+    { group: "Actions", title: "New database connection", icon: "plus", keywords: "sql postgres mysql mariadb add", run: () => void editConnection(null) },
     { group: "Actions", title: "Keyboard shortcuts", icon: "keyboard", keywords: "keybindings hotkeys customize global", run: () => openSettings("shortcuts") },
     { group: "Actions", title: "Tunnels", icon: "tunnel", keywords: "port forward socks", run: () => go("tunnels") },
     { group: "Actions", title: "Keys", icon: "key", keywords: "identity generate ssh key", run: () => go("keys") },

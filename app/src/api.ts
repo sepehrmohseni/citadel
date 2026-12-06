@@ -458,6 +458,147 @@ export type Answer = { kind: "host_key"; accept: boolean } | { kind: "interactiv
 
 export type PtyStatus = { kind: "exit"; code: number } | { kind: "signal"; name: string } | { kind: "closed" };
 
+
+export type DbEngine = "postgres" | "mysql";
+export type DbTls = "off" | "encrypt" | "verify";
+export type Tone = "plain" | "development" | "staging" | "production";
+
+export interface DbProfile {
+  id: Id;
+  label: string;
+  engine: DbEngine;
+  via: Id | null;
+  host: string;
+  port: number;
+  user: string;
+  password_stored: boolean;
+  database: string | null;
+  tls: DbTls;
+  read_only: boolean;
+  tone: Tone;
+  workspace: string | null;
+  updated_ms: number;
+}
+
+export type DbPasswordInput = { kind: "keep" } | { kind: "set"; password: string } | { kind: "ask" };
+
+export interface DbProfileInput {
+  id: Id | null;
+  label: string;
+  engine: DbEngine;
+  via: Id | null;
+  host: string;
+  port: number;
+  user: string;
+  password: DbPasswordInput;
+  database: string | null;
+  tls: DbTls;
+  read_only: boolean;
+  tone: Tone;
+  workspace: string | null;
+}
+
+export interface DbScript {
+  id: Id;
+  label: string;
+  database: Id | null;
+  body: string;
+  updated_ms: number;
+}
+
+export interface DbInfo {
+  engine: DbEngine;
+  version: string;
+  database: string;
+  schema: string;
+  user: string;
+  read_only: boolean;
+}
+
+export interface DbOpen {
+  session: number;
+  profile: Id;
+  info: DbInfo;
+}
+
+export interface DbColumn {
+  name: string;
+  type_name: string;
+  numeric: boolean;
+}
+
+export interface DbResultSet {
+  columns: DbColumn[];
+  rows: (string | null)[][];
+  more: boolean;
+  count: number | null;
+  info: string | null;
+}
+
+export interface DbServerError {
+  message: string;
+  code: string | null;
+  detail: string | null;
+  hint: string | null;
+  position: number | null;
+}
+
+export interface DbOutcome {
+  sets: DbResultSet[];
+  error: DbServerError | null;
+  notices: string[];
+  ms: number;
+  in_transaction: boolean;
+  reconnected: boolean;
+  error_at: number | null;
+}
+
+export type DbKind = "query" | "write" | "schema" | "transaction" | "session" | "other";
+
+export interface DbStatement {
+  from: number;
+  to: number;
+  kind: DbKind;
+  preview: string;
+}
+
+export type DbScope = { kind: "all" } | { kind: "cursor"; at: number } | { kind: "range"; from: number; to: number };
+
+export type DbRunReply =
+  | { kind: "confirm"; reasons: { index: number; preview: string; why: string }[] }
+  | { kind: "started"; statements: DbStatement[] };
+
+export type DbRunEvent =
+  | { kind: "running"; index: number }
+  | { kind: "result"; index: number; outcome: DbOutcome }
+  | { kind: "failed"; index: number; error: string }
+  | { kind: "done"; ran: number; skipped: number; cancelled: boolean; in_transaction: boolean; began: boolean; ms: number; info: DbInfo | null };
+
+export interface DbTable {
+  name: string;
+  kind: string;
+  rows: number | null;
+  bytes: number | null;
+  comment: string | null;
+}
+
+export interface DbColumnInfo {
+  table: string;
+  name: string;
+  data_type: string;
+  nullable: boolean;
+  default: string | null;
+  primary_key: boolean;
+}
+
+export interface DbRunOptions {
+  limit: number;
+  stopOnError: boolean;
+  confirmed: boolean;
+  explain: boolean;
+  manual: boolean;
+}
+
 export const api = {
   vaultStatus: () => invoke<VaultStatus>("vault_status"),
   vaultCreate: (password: string) => invoke<void>("vault_create", { password }),
@@ -564,6 +705,24 @@ export const api = {
   promptAnswer: (id: number, answer: Answer) => invoke<boolean>("prompt_answer", { id, answer }),
   links: () => invoke<LinkEvent[]>("links_list"),
   linkReconnect: (host: Id) => invoke<void>("link_reconnect", { host }),
+
+  dbProfiles: () => invoke<DbProfile[]>("db_profiles_list"),
+  dbProfileSave: (input: DbProfileInput) => invoke<DbProfile>("db_profile_save", { input }),
+  dbProfileDelete: (id: Id) => invoke<void>("db_profile_delete", { id }),
+  dbScripts: () => invoke<DbScript[]>("db_scripts_list"),
+  dbScriptSave: (id: Id | null, label: string, database: Id | null, body: string) => invoke<DbScript>("db_script_save", { id, label, database, body }),
+  dbScriptDelete: (id: Id) => invoke<void>("db_script_delete", { id }),
+  dbOpen: (profile: Id, password: string | null) => invoke<DbOpen>("db_open", { profile, password }),
+  dbTest: (input: DbProfileInput, password: string | null) => invoke<DbInfo>("db_test", { input, password }),
+  dbClose: (session: number) => invoke<void>("db_close", { session }),
+  dbCancel: (session: number) => invoke<void>("db_cancel", { session }),
+  dbRun: (session: number, script: string, scope: DbScope, o: DbRunOptions, feed: Channel<DbRunEvent>) =>
+    invoke<DbRunReply>("db_run", { session, script, scope, limit: o.limit, stopOnError: o.stopOnError, confirmed: o.confirmed, explain: o.explain, manual: o.manual, feed }),
+  dbSchemas: (session: number) => invoke<{ databases: string[]; schemas: string[] }>("db_schemas", { session }),
+  dbTables: (session: number, schema: string) => invoke<DbTable[]>("db_tables", { session, schema }),
+  dbColumns: (session: number, schema: string, table: string | null) => invoke<DbColumnInfo[]>("db_columns", { session, schema, table }),
+  dbUse: (session: number, database: string) => invoke<DbInfo>("db_use", { session, database }),
+  exportSave: (target: string, content: string) => invoke<number>("export_save", { target, content }),
 };
 
 export const events = {

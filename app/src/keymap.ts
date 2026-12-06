@@ -27,6 +27,7 @@ export const COMMANDS: Command[] = [
   cmd("go.hosts", "Go to hosts", "Navigate", "app", both("G H")),
   cmd("go.fleet", "Go to fleet run", "Navigate", "app", both("G R")),
   cmd("go.tunnels", "Go to tunnels", "Navigate", "app", both("G T")),
+  cmd("go.databases", "Go to databases", "Navigate", "app", both("G D")),
   cmd("go.keys", "Go to keys", "Navigate", "app", both("G K")),
   cmd("go.snippets", "Go to snippets", "Navigate", "app", both("G S")),
   cmd("go.audit", "Go to audit", "Navigate", "app", both("G A")),

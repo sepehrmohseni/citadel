@@ -141,10 +141,86 @@ impl<'a> Reader<'a> {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default)]
 pub struct Bundle {
     pub created_ms: u64,
     pub entries: Vec<Entry>,
+}
+
+// On the wire, `entries` holds only the kinds every version knows: a version that meets an unknown
+// enum variant there rejects the whole bundle. Kinds added later go in `later`, each encoded on its
+// own. Older versions ignore that field, and this one skips kinds that only newer versions know.
+// Sync merges by id and keeps what it does not receive, so an older device passing a bundle on
+// cannot delete records it never saw.
+
+#[derive(Serialize)]
+struct WireOut<'a> {
+    created_ms: u64,
+    entries: Vec<&'a Entry>,
+    later: Vec<Blob>,
+}
+
+#[derive(Deserialize)]
+struct WireIn {
+    created_ms: u64,
+    entries: Vec<Entry>,
+    #[serde(default)]
+    later: Vec<Blob>,
+}
+
+/// Encoded bytes that are wiped when dropped, since records carry secrets.
+struct Blob(Zeroizing<Vec<u8>>);
+
+impl Serialize for Blob {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        serde_bytes::Bytes::new(self.0.as_slice()).serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for Blob {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let raw = serde_bytes::ByteBuf::deserialize(d)?;
+        Ok(Self(Zeroizing::new(raw.into_vec())))
+    }
+}
+
+impl Serialize for Bundle {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut entries = Vec::with_capacity(self.entries.len());
+        let mut later = Vec::new();
+        for e in &self.entries {
+            if e.is_original() {
+                entries.push(e);
+            } else {
+                let raw = codec::encode(e).map_err(serde::ser::Error::custom)?;
+                later.push(Blob(raw));
+            }
+        }
+        WireOut {
+            created_ms: self.created_ms,
+            entries,
+            later,
+        }
+        .serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for Bundle {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let wire = WireIn::deserialize(d)?;
+        let mut entries = wire.entries;
+        // A kind only a newer version knows fails to decode and is skipped; it comes back once
+        // this device is updated, since nothing here deletes it from the other devices.
+        entries.extend(
+            wire.later
+                .iter()
+                .filter_map(|blob| codec::decode::<Entry>(&blob.0).ok()),
+        );
+        Ok(Self {
+            created_ms: wire.created_ms,
+            entries,
+        })
+    }
 }
 
 impl Bundle {
@@ -219,5 +295,166 @@ impl<'a> Sealed<'a> {
             self.tag,
         )?;
         codec::unpack(&plain)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde::{Deserialize, Serialize};
+
+    use super::*;
+    use crate::model::{
+        Auth, DbEngine, DbProfile, DbScript, DbTls, HostProfile, IdentityKey, KnownHost, Snippet,
+        SyncTarget, Tombstone, Tone, TunnelSpec,
+    };
+    use crate::{Id, secret_from};
+
+    /// What 0.1.x reads: the bundle as it was, with only the original kinds.
+    #[derive(Deserialize)]
+    struct OldBundle {
+        created_ms: u64,
+        entries: Vec<OldEntry>,
+    }
+
+    #[allow(dead_code)]
+    #[derive(Deserialize)]
+    enum OldEntry {
+        Host(HostProfile),
+        Identity(IdentityKey),
+        Tunnel(TunnelSpec),
+        Snippet(Snippet),
+        KnownHost(KnownHost),
+        SyncTarget(SyncTarget),
+        Tombstone(Tombstone),
+    }
+
+    fn sample() -> Bundle {
+        let host = HostProfile::new("edge", "edge.example", "ops", Auth::Interactive).unwrap();
+        let db = DbProfile {
+            id: Id::random().unwrap(),
+            label: "orders".into(),
+            engine: DbEngine::Mysql,
+            via: Some(host.id),
+            host: "127.0.0.1".into(),
+            port: 3306,
+            user: "app".into(),
+            password: Some(secret_from("s3cret".into())),
+            database: Some("shop".into()),
+            tls: DbTls::Encrypt,
+            read_only: true,
+            tone: Tone::Production,
+            workspace: None,
+            updated_ms: 7,
+        };
+        let script = DbScript {
+            id: Id::random().unwrap(),
+            label: "top customers".into(),
+            database: Some(db.id),
+            body: "SELECT 1".into(),
+            updated_ms: 8,
+        };
+        let grave = Tombstone {
+            id: Id::random().unwrap(),
+            updated_ms: 9,
+        };
+        Bundle {
+            created_ms: 42,
+            entries: vec![
+                Entry::Host(host),
+                Entry::Database(db),
+                Entry::Script(script),
+                Entry::Tombstone(grave),
+            ],
+        }
+    }
+
+    #[test]
+    fn older_versions_read_new_bundles_without_the_new_kinds() {
+        let packed = codec::pack(&sample()).unwrap();
+        let old: OldBundle = codec::unpack(&packed).unwrap();
+        assert_eq!(old.created_ms, 42);
+        assert_eq!(old.entries.len(), 2);
+        assert!(matches!(old.entries[0], OldEntry::Host(_)));
+        assert!(matches!(old.entries[1], OldEntry::Tombstone(_)));
+    }
+
+    #[test]
+    fn new_kinds_survive_a_round_trip() {
+        let packed = codec::pack(&sample()).unwrap();
+        let back: Bundle = codec::unpack(&packed).unwrap();
+        assert_eq!(back.entries.len(), 4);
+        let db = back
+            .entries
+            .iter()
+            .find_map(|e| match e {
+                Entry::Database(d) => Some(d),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(db.engine, DbEngine::Mysql);
+        assert_eq!(db.tone, Tone::Production);
+        assert!(db.read_only);
+        assert_eq!(
+            db.password
+                .as_ref()
+                .map(|p| secrecy::ExposeSecret::expose_secret(p).to_owned()),
+            Some("s3cret".to_owned())
+        );
+        assert!(
+            back.entries
+                .iter()
+                .any(|e| matches!(e, Entry::Script(s) if s.body == "SELECT 1"))
+        );
+    }
+
+    #[test]
+    fn kinds_from_newer_versions_are_skipped() {
+        #[derive(Serialize)]
+        enum Future {
+            Hologram { id: Id, updated_ms: u64 },
+        }
+        #[derive(Serialize)]
+        struct Wire<'a> {
+            created_ms: u64,
+            entries: Vec<&'a Entry>,
+            later: Vec<Blob>,
+        }
+        let bundle = sample();
+        let unknown = Future::Hologram {
+            id: Id::random().unwrap(),
+            updated_ms: 1,
+        };
+        let mut later: Vec<Blob> = bundle.entries[1..3]
+            .iter()
+            .map(|e| Blob(codec::encode(e).unwrap()))
+            .collect();
+        later.insert(0, Blob(codec::encode(&unknown).unwrap()));
+        let wire = Wire {
+            created_ms: 1,
+            entries: vec![&bundle.entries[0]],
+            later,
+        };
+        let packed = codec::pack(&wire).unwrap();
+        let back: Bundle = codec::unpack(&packed).unwrap();
+        assert_eq!(back.entries.len(), 3);
+        assert!(matches!(back.entries[0], Entry::Host(_)));
+    }
+
+    #[test]
+    fn bundles_from_older_versions_still_open() {
+        #[derive(Serialize)]
+        struct Old<'a> {
+            created_ms: u64,
+            entries: Vec<&'a Entry>,
+        }
+        let bundle = sample();
+        let packed = codec::pack(&Old {
+            created_ms: 5,
+            entries: vec![&bundle.entries[0], &bundle.entries[3]],
+        })
+        .unwrap();
+        let back: Bundle = codec::unpack(&packed).unwrap();
+        assert_eq!(back.created_ms, 5);
+        assert_eq!(back.entries.len(), 2);
     }
 }

@@ -1,0 +1,30 @@
+[package]
+name = "citadel-db"
+description = "PostgreSQL and MySQL/MariaDB queries over an SSH channel or a direct connection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+futures.workspace = true
+mysql_async = { version = "0.37", default-features = false, features = ["default-rustls-ring"] }
+rustls.workspace = true
+rustls-platform-verifier = "0.7"
+serde.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync", "time", "rt", "macros", "io-util", "net"] }
+tokio-postgres = { version = "0.7", default-features = false }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+tracing.workspace = true
+webpki-roots = "1"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["sync", "time", "rt", "rt-multi-thread", "macros", "net"] }
+
+[lints]
+workspace = true

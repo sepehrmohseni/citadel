@@ -1,8 +1,9 @@
 # Citadel
 
 **Your servers, keys and tunnels in one encrypted file, on your machine.**
-Citadel is a free, open-source SSH client, tunnel manager and SFTP browser for
-Windows, macOS, Linux and Android. No account, no cloud, no telemetry.
+Citadel is a free, open-source SSH client, tunnel manager, SFTP browser and
+database client for Windows, macOS, Linux and Android. No account, no cloud, no
+telemetry.
 
 [![Latest release](https://img.shields.io/github/v/release/sepehrmohseni/citadel?label=release)](https://github.com/sepehrmohseni/citadel/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/sepehrmohseni/citadel/total)](https://github.com/sepehrmohseni/citadel/releases)
@@ -25,7 +26,13 @@ Windows, macOS, Linux and Android. No account, no cloud, no telemetry.
   remote and SOCKS forwards that come back on their own after a dropped
   connection, and a port detector that forwards a new dev server in one click.
 - **One command, every host.** Fleet run executes a command on many servers at
-  once and groups identical output, failures first.
+  once and groups identical output, failures first. A read-only health report
+  checks disk, memory, load, failed services and pending reboots everywhere
+  at once.
+- **Query databases where they live.** PostgreSQL, MySQL and MariaDB, straight
+  or through any SSH host, with a SQL editor that completes from the live
+  schema, a fast results grid, charts, column statistics and reports in CSV,
+  JSON, Markdown, SQL or HTML. Production connections ask before every change.
 - **SSH keys other clients reject.** OpenSSH, PuTTY `.ppk`, PKCS#8 and pasted
   keys with broken line endings, agents including 1Password and Bitwarden, and
   legacy appliances when you switch them on.
@@ -196,6 +203,46 @@ app, and anyone could extract that token from the download and misuse it.
   route and identity, with per-host exit codes and timings, identical output
   grouped, failures sorted first, and a confirmation for destructive commands
   or more than ten hosts.
+- Server health report: a read-only probe (`uname`, `/proc`, `df`,
+  `systemctl --failed`) runs on the selected hosts and fills one table, worst
+  host first: OS and kernel, uptime, load per CPU, memory, swap, the root
+  disk and the fullest mount, failed units, logged-in users and pending
+  reboots. Disk and memory warn at 85 % and turn critical at 95 %; load warns
+  at one per CPU. The table exports to HTML, CSV, JSON or Markdown.
+- Databases: PostgreSQL, MySQL and MariaDB connections,
+  direct or through any saved SSH host and its jump chain. Passwords are
+  stored in the vault or asked for on every connect. TLS can be off (an SSH
+  tunnel already encrypts), on, or on with the certificate verified.
+  - A SQL editor (CodeMirror 6) with the server's dialect, completion of
+    schemas, tables and columns from the live catalog, and `Ctrl+Enter` to run
+    the statement under the cursor (`Ctrl+Shift+Enter` for the whole script,
+    `Ctrl+E` for its plan). Errors are underlined where the server says they
+    are.
+  - Scripts are split client-side and run one statement at a time, each with
+    its own result tab, row count, timing and error. A running statement is
+    cancelled on the server, not just abandoned.
+  - Results in a virtualised grid that stays smooth with 100,000 rows: sort,
+    resize, filter by value, select a range and copy it as TSV, CSV, JSON,
+    Markdown, `INSERT` statements or a `WHERE` condition. Large values open in
+    a viewer that pretty-prints JSON.
+  - Charts (bar, line, area) from any result, and a statistics view with
+    counts, empties, distinct values, minimum, maximum, average, sum and the
+    most common values of each column.
+  - Exports to CSV, TSV, JSON, Markdown, SQL `INSERT` statements and
+    self-contained HTML reports that load nothing from outside.
+  - A schema tree with tables, views and columns; one click opens a table's
+    data, counts its rows, writes a `SELECT` or `INSERT`, or shows its
+    definition.
+  - Environments: production connections are marked red, ask before any
+    statement that changes data or schema, and start such scripts in a
+    transaction you commit or roll back yourself. On every connection,
+    `DROP`, `TRUNCATE`, `ALTER … DROP`, and `DELETE` or `UPDATE` without
+    `WHERE` ask first.
+    Read-only connections are enforced by the server
+    (`default_transaction_read_only`, `SET SESSION TRANSACTION READ ONLY`)
+    and Citadel refuses to send writes.
+  - Scripts are saved in the vault and sync with it. Query history stays in
+    memory and is gone when Citadel quits.
 - Remote ports: Citadel lists the TCP listeners on a server (`ss` or
   `netstat`) and offers to forward a newly opened port, such as a dev server,
   to localhost and open it in the browser with one click.
@@ -373,6 +420,13 @@ that drop. The webview has no file dialog, file system or shell permission. Sync
 quarantined because they are authenticated by the vault's own data key.
 Consecutive failed unlocks back off exponentially up to 30 seconds.
 
+Database connections through an SSH host use a `direct-tcpip` channel of that
+host's own session, so the database port never needs to be exposed. The MySQL
+driver can only dial a socket, so for it Citadel opens a single-use loopback
+relay that accepts one connection and closes. Query results, history and the
+open scripts of a session are never written to disk; a restored tab remembers
+only which connection it used.
+
 The threat model, the plaintext metadata that remains visible at rest, and
 known limitations are documented in [SECURITY.md](SECURITY.md). Report
 vulnerabilities through GitHub Security Advisories, not public issues.
@@ -385,6 +439,7 @@ crates/citadel-ssh         transport, jump chains, PTY, forwarding, agent, SFTP
 crates/citadel-telemetry   remote metrics over an existing session
 crates/citadel-config      ~/.ssh/config round-trip, agent socket discovery
 crates/citadel-sync        S3-compatible, WebDAV and Git replication
+crates/citadel-db          PostgreSQL and MySQL/MariaDB sessions, statement splitting, cancel
 crates/citadel-testkit     in-process SSH/SFTP server and OpenSSH harness for tests
 app/                       Tauri v2 application (TypeScript frontend, app/src-tauri)
 docs/                      project site, deployed to GitHub Pages

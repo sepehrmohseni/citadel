@@ -1,4 +1,4 @@
-import { api, events, type Host, type Id, type Identity, type LinkState, type Prefs, type Snippet, type Tunnel } from "./api";
+import { api, events, type DbProfile, type DbScript, type Host, type Id, type Identity, type LinkState, type Prefs, type Snippet, type Tunnel } from "./api";
 
 export class Signal<T> {
   #value: T;
@@ -34,6 +34,16 @@ export const identities = new Signal<Identity[]>([]);
 export const snippets = new Signal<Snippet[]>([]);
 export const links = new Signal<Map<Id, LinkState>>(new Map());
 export const prefs = new Signal<Prefs | null>(null);
+export const databases = new Signal<DbProfile[]>([]);
+export const dbScripts = new Signal<DbScript[]>([]);
+
+export async function refreshDatabases(): Promise<void> {
+  databases.set(await api.dbProfiles());
+}
+
+export async function refreshDbScripts(): Promise<void> {
+  dbScripts.set(await api.dbScripts());
+}
 
 export function hostById(id: Id): Host | undefined {
   return hosts.get().find((h) => h.id === id);
@@ -67,17 +77,23 @@ export function clearSensitive(): void {
   snippets.set([]);
   identities.set([]);
   tunnels.set([]);
+  databases.set([]);
+  dbScripts.set([]);
 }
 
 export async function refreshAll(): Promise<void> {
-  const [h, t, i, s, p, l] = await Promise.all([
+  const [h, t, i, s, p, l, d, q] = await Promise.all([
     api.hosts(),
     api.tunnels(),
     api.identities(),
     api.snippets(),
     api.prefsGet(),
     api.links(),
+    api.dbProfiles(),
+    api.dbScripts(),
   ]);
+  databases.set(d);
+  dbScripts.set(q);
   hosts.set(h);
   tunnels.set(t);
   identities.set(i);

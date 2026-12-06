@@ -13,6 +13,13 @@
     "e2e": "node e2e/run.mjs"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-sql": "6.10.0",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
     "@fontsource-variable/cascadia-code": "5.3.0",
     "@fontsource-variable/cascadia-mono": "5.3.0",
     "@fontsource-variable/fira-code": "5.3.0",
@@ -24,6 +31,7 @@
     "@fontsource-variable/vazirmatn": "5.2.8",
     "@fontsource/ibm-plex-mono": "5.3.0",
     "@fontsource/ubuntu-mono": "5.3.0",
+    "@lezer/highlight": "1.2.5",
     "@tauri-apps/api": "2.12.4",
     "@tauri-apps/plugin-clipboard-manager": "2.4.1",
     "@xterm/addon-fit": "0.11.0",

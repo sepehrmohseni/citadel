@@ -1,4 +1,5 @@
 use citadel_config::ConfigError;
+use citadel_db::DbError;
 use citadel_ssh::TransportError;
 use citadel_sync::SyncError;
 use citadel_telemetry::TelemetryError;
@@ -20,6 +21,8 @@ pub enum AppError {
     Config(#[from] ConfigError),
     #[error(transparent)]
     Sync(#[from] SyncError),
+    #[error(transparent)]
+    Db(#[from] DbError),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error("{0} not found")]
@@ -58,6 +61,12 @@ impl AppError {
             Self::Sync(SyncError::NeedsPassword) => "needs_password",
             Self::Sync(SyncError::Conflict) => "conflict",
             Self::Sync(_) => "sync",
+            Self::Db(DbError::NeedsPassword) => "db_password",
+            Self::Db(DbError::Auth(_)) => "db_auth",
+            Self::Db(DbError::Tls(_)) => "db_tls",
+            Self::Db(DbError::Server(_)) => "db_server",
+            Self::Db(DbError::Invalid(_)) => "invalid",
+            Self::Db(_) => "db_connect",
             Self::Io(_) => "io",
             Self::NotFound(_) => "not_found",
             Self::Invalid(_) | Self::Cycle(_) => "invalid",

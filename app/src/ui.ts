@@ -361,6 +361,16 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
+/**
+ * Where to open a menu for an event: the pointer, or just under the control when the keyboard
+ * (Enter, Space, the Menu key) triggered it and the event carries no position.
+ */
+export function menuPoint(e: MouseEvent): [number, number] {
+  if (e.clientX || e.clientY) return [e.clientX, e.clientY];
+  const r = e.currentTarget instanceof Element ? e.currentTarget.getBoundingClientRect() : e.target instanceof Element ? e.target.getBoundingClientRect() : null;
+  return r ? [r.left, r.bottom] : [0, 0];
+}
+
 let openMenu: (() => void) | null = null;
 
 export function contextMenu(x: number, y: number, items: (MenuItem | null)[]): void {

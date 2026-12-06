@@ -312,6 +312,19 @@ pub(crate) fn quarantine(entries: Vec<Entry>) -> (Vec<Entry>, Neutralized) {
             Entry::Identity(k) => tidy(&k.label, 128).is_some().then_some(Entry::Identity(k)),
             Entry::Snippet(s) => (tidy(&s.label, 128).is_some() && s.body.len() <= 64 * 1024)
                 .then_some(Entry::Snippet(s)),
+            Entry::Database(d) => {
+                let ok = tidy(&d.label, 128).is_some()
+                    && token(&d.host, 253).is_some()
+                    && tidy(&d.user, 128).is_some()
+                    && d.port != 0
+                    && d.database.as_deref().is_none_or(|v| tidy(v, 128).is_some())
+                    && d.workspace
+                        .as_deref()
+                        .is_none_or(|w| tidy(w, 128).is_some());
+                ok.then_some(Entry::Database(d))
+            }
+            Entry::Script(s) => (tidy(&s.label, 128).is_some() && s.body.len() <= 256 * 1024)
+                .then_some(Entry::Script(s)),
             Entry::SyncTarget(_) | Entry::Tombstone(_) => {
                 n.device_only += 1;
                 continue;

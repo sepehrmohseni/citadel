@@ -27,11 +27,13 @@ In scope:
 - Remote telemetry collection (`crates/citadel-telemetry`).
 - `~/.ssh/config` handling and agent socket discovery (`crates/citadel-config`).
 - Vault replication backends (`crates/citadel-sync`).
+- Database sessions, statement classification and read-only enforcement
+  (`crates/citadel-db`).
 - The desktop application and its IPC surface (`app/`).
 
 Out of scope: vulnerabilities in the operating system, the system webview
 (WebKitGTK, WebView2, WKWebView), the SSH server being connected to, or the
-storage provider chosen for sync. Vulnerabilities in dependencies (russh,
+storage provider chosen for sync, or the database server being queried. Vulnerabilities in dependencies (russh,
 ring, RustCrypto, redb, Tauri) should be reported upstream; reports that
 show how Citadel's use of them is exploitable are in scope.
 
@@ -56,6 +58,11 @@ show how Citadel's use of them is exploitable are in scope.
 | Local file access | Paths come only from native dialogs opened by the core or from drops reported by the OS; the webview receives single-use tokens and holds no file permission |
 | Host key prompts | Shown only while the vault is unlocked; a pin of any algorithm for the host makes a different key "changed", with the old fingerprint displayed; identical concurrent prompts are merged |
 | Agent forwarding | For the system key source, only the key that authenticated is exposed; forwarded agents refuse to sign while the vault is locked |
+| Database routes | Through an SSH host: a `direct-tcpip` channel of that host's verified session. MySQL connects through a single-use loopback relay that accepts one connection within 30 s and then stops listening |
+| Database TLS | rustls with the ring backend. "Verify" uses the platform's certificate checks (Mozilla's roots on Android); "Encrypt" accepts any certificate and protects only against passive listeners |
+| Database passwords | Stored as a separate vault field, or never stored when the connection asks on every connect; never sent to the webview after saving |
+| Read-only connections | The server enforces them (`default_transaction_read_only=on` for PostgreSQL, `SET SESSION TRANSACTION READ ONLY` for MySQL), and Citadel refuses statements that could write or lift the setting before sending them |
+| Query data | Results, history and unsaved scripts live in memory only; session restore stores the connection id, nothing else |
 | System key source | `~/.ssh/id_ed25519`, `id_ecdsa` and `id_rsa` are read at connect time when a host uses the system source and the agent did not authenticate; they are never copied into the vault |
 
 ## Known limitations
@@ -82,6 +89,19 @@ show how Citadel's use of them is exploitable are in scope.
   An old snapshot still opens with the password that was current when it was
   written, so after changing a compromised password, delete older snapshots
   from the `backups` directory.
+- Read-only database connections are a guard against mistakes, not a
+  security boundary: a function the server runs with other rights, or a
+  server that ignores the session setting, can still write. For a hard
+  guarantee, connect with a database user that has only read privileges.
+- The confirmation for risky statements on production connections works on
+  Citadel's own reading of the SQL: every statement that writes or changes
+  schema asks, and `DROP`, `TRUNCATE`, `ALTER … DROP`, and `DELETE` or
+  `UPDATE` without `WHERE` are named as destructive. It is not a parser of
+  every dialect, and a write hidden inside a function call (`SELECT
+  purge_all()`) is seen as a query.
+- While the MySQL loopback relay waits for its one connection, another local
+  process could take it. That process would still need the database password,
+  and Citadel's own connection would then fail rather than reach a stranger.
 - Records written by a newer release that this release cannot parse are kept
   on disk but hidden. Re-keying the vault through a foreign sync blob is
   refused while such records exist, so they are never silently dropped.

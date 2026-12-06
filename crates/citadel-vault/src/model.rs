@@ -215,6 +215,80 @@ pub struct SyncTarget {
     pub updated_ms: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+#[serde(rename_all = "snake_case")]
+pub enum DbEngine {
+    #[default]
+    Postgres,
+    Mysql,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+#[serde(rename_all = "snake_case")]
+pub enum DbTls {
+    /// Plain; a tunnelled connection is still encrypted by SSH.
+    #[default]
+    Off,
+    /// Encrypted without checking the certificate.
+    Encrypt,
+    /// Encrypted, with the certificate and host name checked.
+    Verify,
+}
+
+/// The kind of environment a connection points at, shown as a colour so production stands out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tone {
+    #[default]
+    Plain,
+    Development,
+    Staging,
+    Production,
+}
+
+/// A saved database connection: direct, or through one of the SSH hosts.
+#[derive(Clone, Debug, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct DbProfile {
+    pub id: Id,
+    pub label: String,
+    #[serde(default)]
+    pub engine: DbEngine,
+    /// The SSH host the database is reached through; `None` connects directly.
+    #[serde(default)]
+    pub via: Option<Id>,
+    /// The database server as seen from `via` (often `127.0.0.1`), or from here when direct.
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    /// `None` asks for the password on every connect.
+    #[serde(default, with = "crate::secret::optional")]
+    pub password: Option<SecretString>,
+    #[serde(default)]
+    pub database: Option<String>,
+    #[serde(default)]
+    pub tls: DbTls,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
+    pub tone: Tone,
+    #[serde(default)]
+    pub workspace: Option<String>,
+    #[serde(default)]
+    pub updated_ms: u64,
+}
+
+/// A saved SQL script, for one connection or for all of them.
+#[derive(Clone, Debug, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+pub struct DbScript {
+    pub id: Id,
+    pub label: String,
+    #[serde(default)]
+    pub database: Option<Id>,
+    pub body: String,
+    #[serde(default)]
+    pub updated_ms: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
 pub struct Tombstone {
     pub id: Id,
@@ -230,6 +304,10 @@ pub enum Entry {
     KnownHost(KnownHost),
     SyncTarget(SyncTarget),
     Tombstone(Tombstone),
+    // Kinds added after 0.1 travel in a bundle's `later` list, which older versions skip
+    // (see `envelope::Bundle`). New kinds go below, never between the ones above.
+    Database(DbProfile),
+    Script(DbScript),
 }
 
 impl Entry {
@@ -242,6 +320,8 @@ impl Entry {
             Self::KnownHost(r) => r.id,
             Self::SyncTarget(r) => r.id,
             Self::Tombstone(r) => r.id,
+            Self::Database(r) => r.id,
+            Self::Script(r) => r.id,
         }
     }
 
@@ -254,11 +334,27 @@ impl Entry {
             Self::KnownHost(r) => r.updated_ms,
             Self::SyncTarget(r) => r.updated_ms,
             Self::Tombstone(r) => r.updated_ms,
+            Self::Database(r) => r.updated_ms,
+            Self::Script(r) => r.updated_ms,
         }
     }
 
     pub fn is_tombstone(&self) -> bool {
         matches!(self, Self::Tombstone(_))
+    }
+
+    /// Whether every version of Citadel knows this kind, so it can sit in a bundle's main list.
+    pub(crate) fn is_original(&self) -> bool {
+        matches!(
+            self,
+            Self::Host(_)
+                | Self::Identity(_)
+                | Self::Tunnel(_)
+                | Self::Snippet(_)
+                | Self::KnownHost(_)
+                | Self::SyncTarget(_)
+                | Self::Tombstone(_)
+        )
     }
 
     pub fn set_stamp(&mut self, ms: u64) {
@@ -270,6 +366,8 @@ impl Entry {
             Self::KnownHost(r) => r.updated_ms = ms,
             Self::SyncTarget(r) => r.updated_ms = ms,
             Self::Tombstone(r) => r.updated_ms = ms,
+            Self::Database(r) => r.updated_ms = ms,
+            Self::Script(r) => r.updated_ms = ms,
         }
     }
 }
@@ -328,12 +426,16 @@ record!(Snippet, Snippet, "snippets");
 record!(KnownHost, KnownHost, "known_hosts");
 record!(SyncTarget, SyncTarget, "sync_targets");
 record!(Tombstone, Tombstone, "graveyard");
+record!(DbProfile, Database, "databases");
+record!(DbScript, Script, "db_scripts");
 
-pub(crate) const LIVE_TABLES: [&str; 6] = [
+pub(crate) const LIVE_TABLES: [&str; 8] = [
     HostProfile::TABLE,
     IdentityKey::TABLE,
     TunnelSpec::TABLE,
     Snippet::TABLE,
     KnownHost::TABLE,
     SyncTarget::TABLE,
+    DbProfile::TABLE,
+    DbScript::TABLE,
 ];

@@ -247,7 +247,24 @@ pub fn run() {
             updates::update_open,
             cmd::device::save_download,
             cmd::audit::vault_audit,
-            cmd::audit::recording_save
+            cmd::audit::recording_save,
+            cmd::db::db_profiles_list,
+            cmd::db::db_profile_save,
+            cmd::db::db_profile_delete,
+            cmd::db::db_scripts_list,
+            cmd::db::db_script_save,
+            cmd::db::db_script_delete,
+            cmd::db::db_open,
+            cmd::db::db_test,
+            cmd::db::db_close,
+            cmd::db::db_cancel,
+            cmd::db::db_run,
+            cmd::db::db_schemas,
+            cmd::db::db_tables,
+            cmd::db::db_columns,
+            cmd::db::db_use,
+            cmd::db::db_sessions,
+            cmd::device::export_save
         ])
         .build(tauri::generate_context!());
     let app = match built {

@@ -230,6 +230,7 @@ pub struct Core {
     pub agent_gate: Arc<std::sync::atomic::AtomicBool>,
     pub hotkey: Mutex<crate::hotkey::HotkeyStatus>,
     pub starting: Mutex<std::collections::HashSet<Id>>,
+    pub dbs: Mutex<HashMap<u32, Arc<crate::cmd::db::DbConn>>>,
     seq: AtomicU32,
     epochs: AtomicU64,
 }
@@ -259,6 +260,7 @@ impl Core {
             agent_gate: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             hotkey: Mutex::new(crate::hotkey::HotkeyStatus::default()),
             starting: Mutex::new(std::collections::HashSet::new()),
+            dbs: Mutex::new(HashMap::new()),
             seq: AtomicU32::new(0),
             epochs: AtomicU64::new(0),
         }
@@ -398,6 +400,20 @@ impl Core {
         Ok((lease, sess))
     }
 
+    /// Keeps the link to `host` up until the lease drops, for work that dials through it again
+    /// later (a database connection reconnecting). Refused while the vault is locked.
+    pub fn lease(self: &Arc<Self>, host: Id) -> CmdResult<(Lease, LinkHandle)> {
+        if !self.vault.is_unlocked() {
+            return Err(VaultError::Locked.into());
+        }
+        let handle = self.acquire(host);
+        let lease = Lease {
+            core: self.clone(),
+            host,
+        };
+        Ok((lease, handle))
+    }
+
     pub fn link_states(&self) -> Vec<(Id, LinkState)> {
         lock(&self.links)
             .iter()
@@ -494,6 +510,7 @@ impl Core {
         for (_, halt) in lock(&self.fleets).drain() {
             let _ = halt.send(true);
         }
+        crate::cmd::db::close_all(self);
     }
 
     pub fn shutdown(&self) {

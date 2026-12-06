@@ -17,9 +17,9 @@ pub use error::{Result, VaultError};
 pub use id::Id;
 pub use kdf::KdfParams;
 pub use model::{
-    Auth, DEFAULT_KEEPALIVE_SECS, DEFAULT_SSH_PORT, Endpoint, Entry, Forward, HostProfile,
-    IdentityKey, KeyMaterial, KnownHost, Point, Record, Snippet, SyncBackend, SyncTarget,
-    Tombstone, TunnelSpec,
+    Auth, DEFAULT_KEEPALIVE_SECS, DEFAULT_SSH_PORT, DbEngine, DbProfile, DbScript, DbTls, Endpoint,
+    Entry, Forward, HostProfile, IdentityKey, KeyMaterial, KnownHost, Point, Record, Snippet,
+    SyncBackend, SyncTarget, Tombstone, Tone, TunnelSpec,
 };
 pub use secrecy::{ExposeSecret, SecretString};
 pub use secret::secret_from;

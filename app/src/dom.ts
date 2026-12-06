@@ -85,6 +85,9 @@ const ICONS: Record<string, string> = {
   split: "M4 5h16v14H4zM12 5v14",
   fleet: "M4 6h7v5H4zM13 6h7v5h-7zM4 13h7v5H4zM13 13h7v5h-7z",
   keyboard: "M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M7 14h10",
+  database: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  table: "M4 5h16v14H4zM4 10h16M4 15h16M10 10v9",
+  save: "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6",
 };
 
 export function icon(name: keyof typeof ICONS | string, size = 16): SVGSVGElement {

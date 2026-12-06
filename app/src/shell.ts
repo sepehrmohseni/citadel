@@ -1,7 +1,7 @@
 import { api, type Id } from "./api";
 import { clear, coalesce, h, icon, isMac, kbd } from "./dom";
 import { COMMANDS, bind, bindings, install, onKeymapChange, pretty } from "./keymap";
-import { hosts, identities, links, snippets, tunnels } from "./store";
+import { databases, hosts, identities, links, snippets, tunnels } from "./store";
 import { fail, modal } from "./ui";
 
 export interface Page {
@@ -24,10 +24,12 @@ export interface Tab {
   onHide?(): void;
   snapshot?(): TabSnapshot;
   closePane?(): boolean;
+  /** Asked before the tab closes, for work that would be lost; false keeps the tab open. */
+  beforeClose?(): boolean | Promise<boolean>;
   dispose(): void;
 }
 
-export type TabSnapshot = { kind: "term"; layout: unknown } | { kind: "files"; host: Id };
+export type TabSnapshot = { kind: "term"; layout: unknown } | { kind: "files"; host: Id } | { kind: "db"; profile: Id };
 
 type TabFactory = (host: Id) => Tab;
 
@@ -54,6 +56,7 @@ export const factories: {
   files?: TabFactory;
   palette?: () => void;
   layout?: (spec: unknown) => Tab | null;
+  db?: (profile: Id) => Tab | null;
 } = {};
 
 const unlockWaiters: (() => void)[] = [];
@@ -158,9 +161,27 @@ export function focusTab(key: string): void {
   });
 }
 
-export function closeTab(key: string): void {
+const closing = new Set<string>();
+
+export function closeTab(key: string, force = false): void {
   const i = tabs.findIndex((t) => t.key === key);
   if (i < 0) return;
+  const asked = force ? true : tabs[i]?.beforeClose?.();
+  if (asked === false) return;
+  if (asked !== undefined && asked !== true) {
+    // The tab is asking the user; a second close request while it asks is ignored.
+    if (closing.has(key)) return;
+    closing.add(key);
+    void asked
+      .then(
+        (ok) => {
+          if (ok) closeTab(key, true);
+        },
+        () => undefined,
+      )
+      .finally(() => closing.delete(key));
+    return;
+  }
   const [t] = tabs.splice(i, 1);
   if (!t) return;
   const snap = t.snapshot?.();
@@ -202,6 +223,12 @@ export function openSnapshot(snap: TabSnapshot): boolean {
     openFiles(snap.host);
     return true;
   }
+  if (snap.kind === "db") {
+    const tab = factories.db?.(snap.profile);
+    if (!tab) return false;
+    openTab(tab);
+    return true;
+  }
   const tab = factories.layout?.(snap.layout);
   if (!tab) return false;
   openTab(tab);
@@ -221,6 +248,8 @@ function count(id: string): string {
       return String(identities.get().length);
     case "snippets":
       return String(snippets.get().length);
+    case "databases":
+      return String(databases.get().length);
     default:
       return "";
   }
@@ -295,7 +324,7 @@ function renderTabs(): void {
       },
       h("span", { class: "tab-num" }, `${i + 1}`),
       h("span", { class: "tab-dot" }),
-      h("span", { class: "tab-title" }, `${t.icon === "folder" ? "sftp:" : ""}${t.title.replace(/ · files$/, "")}`),
+      h("span", { class: "tab-title" }, `${t.icon === "folder" ? "sftp:" : t.icon === "database" ? "sql:" : ""}${t.title.replace(/ · files$/, "")}`),
       h(
         "button",
         {
@@ -408,7 +437,7 @@ function bindAppCommands(): (() => void)[] {
       }),
     );
   }
-  for (const page of ["hosts", "fleet", "tunnels", "keys", "snippets", "audit", "settings"]) {
+  for (const page of ["hosts", "fleet", "tunnels", "databases", "keys", "snippets", "audit", "settings"]) {
     offs.push(
       bind(`go.${page}`, () => {
         if (!pages.some((p) => p.id === page)) return false;
@@ -462,6 +491,7 @@ export function mountShell(root: HTMLElement): () => void {
     hosts.subscribe(statusLater),
     identities.subscribe(renderRail, false),
     snippets.subscribe(renderRail, false),
+    databases.subscribe(renderRail, false),
     onTabsChanged(renderRail),
   ];
   clock = setInterval(renderStatus, 15000);

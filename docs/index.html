@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Citadel · local-first SSH client, tunnels and encrypted vault</title>
-<meta name="description" content="Citadel is an open-source desktop SSH client, tunnel manager and SFTP browser built around a local encrypted vault. No account, no cloud, no telemetry. Linux, macOS and Windows.">
+<meta name="description" content="Citadel is an open-source desktop SSH client, tunnel manager, SFTP browser and database client built around a local encrypted vault. No account, no cloud, no telemetry. Linux, macOS and Windows.">
 <link rel="canonical" href="https://sepehrmohseni.github.io/citadel/">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0b0c">
@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="Citadel">
 <meta property="og:url" content="https://sepehrmohseni.github.io/citadel/">
 <meta property="og:title" content="Citadel · local-first SSH, tunnels and encrypted vault">
-<meta property="og:description" content="A desktop SSH client, tunnel manager and SFTP browser built around a local encrypted vault. No account, no cloud, no telemetry.">
+<meta property="og:description" content="A desktop SSH client, tunnel manager, SFTP browser and database client built around a local encrypted vault. No account, no cloud, no telemetry.">
 <meta property="og:image" content="https://sepehrmohseni.github.io/citadel/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -26,7 +26,7 @@
 <link rel="preload" href="assets/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
 <script>document.documentElement.className = "js";</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Citadel","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","description":"Local-first SSH client, tunnel manager and SFTP browser with an encrypted vault.","url":"https://sepehrmohseni.github.io/citadel/","license":"https://github.com/sepehrmohseni/citadel#license","author":{"@type":"Person","name":"Sepehr Mohseni","url":"https://sepehrmohseni.com"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Citadel","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","description":"Local-first SSH client, tunnel manager, SFTP browser and database client with an encrypted vault.","url":"https://sepehrmohseni.github.io/citadel/","license":"https://github.com/sepehrmohseni/citadel#license","author":{"@type":"Person","name":"Sepehr Mohseni","url":"https://sepehrmohseni.com"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <script src="assets/site.js" defer></script>
 </head>
 <body class="has-status">
@@ -42,11 +42,12 @@
     <a class="tab" href="#vault"><span class="n">1</span>vault</a>
     <a class="tab" href="#network"><span class="n">2</span>network</a>
     <a class="tab" href="#fleet"><span class="n">3</span>fleet</a>
-    <a class="tab" href="#keyboard"><span class="n">4</span>keyboard</a>
-    <a class="tab" href="#keys"><span class="n">5</span>keys</a>
-    <a class="tab" href="#limits"><span class="n">6</span>limits</a>
-    <a class="tab" href="#security"><span class="n">7</span>security</a>
-    <a class="tab" href="#more"><span class="n">8</span>more</a>
+    <a class="tab" href="#databases"><span class="n">4</span>databases</a>
+    <a class="tab" href="#keyboard"><span class="n">5</span>keyboard</a>
+    <a class="tab" href="#keys"><span class="n">6</span>keys</a>
+    <a class="tab" href="#limits"><span class="n">7</span>limits</a>
+    <a class="tab" href="#security"><span class="n">8</span>security</a>
+    <a class="tab" href="#more"><span class="n">9</span>more</a>
   </nav>
   <div class="top-r">
     <a class="btn small" href="https://github.com/sepehrmohseni/citadel">source</a>
@@ -63,7 +64,7 @@
         <h1 class="crest-h"><svg class="crest" viewBox="0 0 150 20" shape-rendering="crispEdges" role="img" aria-label="Citadel"><use href="#crest"/></svg></h1>
         <p class="tagline">local-first ssh · tunnels · encrypted vault</p>
         <p class="pitch">Your servers, keys and tunnels. One encrypted file. Your machine.</p>
-        <p class="pitch-sub">Citadel is a desktop SSH client, tunnel manager and SFTP browser built around a local vault. Nothing is sent to a Citadel service; there is no Citadel service.</p>
+        <p class="pitch-sub">Citadel is an SSH client, tunnel manager, SFTP browser and database client built around a local vault. Nothing is sent to a Citadel service; there is no Citadel service.</p>
         <ul class="nots" aria-label="What Citadel does not have">
           <li>no account</li>
           <li>no cloud</li>
@@ -280,6 +281,7 @@
           <li><span class="chk" aria-hidden="true"><i></i></span><span><b>Per-host results.</b> Exit code and timing for every host.</span></li>
           <li><span class="chk" aria-hidden="true"><i></i></span><span><b>Grouped output.</b> Identical output is printed once, with the hosts that produced it. The odd one out is the only thing left to read.</span></li>
           <li><span class="chk" aria-hidden="true"><i></i></span><span><b>No new trust.</b> Each host connects with its own identity, route and host key check.</span></li>
+          <li><span class="chk" aria-hidden="true"><i></i></span><span><b>A health report in one click.</b> A read-only probe fills one table, worst host first: disk, memory, swap, load per CPU, failed services, pending reboots. Save it as HTML, CSV, JSON or Markdown.</span></li>
         </ul>
       </div>
       <div class="frame ticks fleet-frame">
@@ -303,9 +305,39 @@
   </div>
 </section>
 
+<section class="sec" id="databases" aria-labelledby="h-databases">
+  <div class="wrap">
+    <p class="sec-label"><span class="num">04</span>databases<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>4</kbd></span></p>
+    <div class="cols cols-5-7 mid" style="margin-top:0">
+      <div>
+        <h2 id="h-databases">Query the database behind the bastion.</h2>
+        <p class="lede">PostgreSQL, MySQL and MariaDB, straight or through any saved SSH host and its jump chain. The database port never has to face the internet.</p>
+        <ul class="points" style="margin-top:32px">
+          <li><span class="chk" aria-hidden="true"><i></i></span><span><b>An editor that knows the schema.</b> Completion from the live catalog, the server's dialect, <kbd>Ctrl</kbd> <kbd>Enter</kbd> for the statement under the cursor, errors underlined where the server points.</span></li>
+          <li><span class="chk" aria-hidden="true"><i></i></span><span><b>Results you can work with.</b> A grid that stays smooth at 100,000 rows, value filters, charts, column statistics, and reports in CSV, JSON, Markdown, SQL or self-contained HTML.</span></li>
+          <li><span class="chk" aria-hidden="true"><i></i></span><span><b>Production stays careful.</b> Red connections ask before any change and hold it in a transaction you commit yourself. Read-only connections are refused writes by the server.</span></li>
+          <li><span class="chk" aria-hidden="true"><i></i></span><span><b>Cancel means cancel.</b> A stopped query is cancelled on the server, not left running in the background.</span></li>
+        </ul>
+      </div>
+      <div class="frame ticks fleet-frame">
+        <div class="frame-h">sql: orders-db<span class="meta">PostgreSQL 17 · via bastion</span></div>
+        <div class="frame-b">
+          <div><span class="t-amber t-b">›</span> <span class="t-fg">SELECT region, sum(total) FROM orders GROUP BY 1;</span></div>
+          <div class="fl" style="margin-top:10px"><span class="t-fg">north</span><span class="sq ok"></span><span class="x0">48,210.50</span><span class="t-mute">1,204 orders</span><span></span></div>
+          <div class="fl"><span class="t-fg">south</span><span class="sq ok"></span><span class="x0">39,877.25</span><span class="t-mute">986 orders</span><span></span></div>
+          <div class="fl"><span class="t-fg">east</span><span class="sq ok"></span><span class="x0">12,034.00</span><span class="t-mute">311 orders</span><span></span></div>
+          <div class="grp"><span class="out">DELETE FROM orders;</span><span class="rule"></span><span class="cnt">asks first</span></div>
+          <div class="hosts">deletes every row · production · runs inside a transaction</div>
+          <div class="sum"><span class="lvl ok">OK</span> <span class="ts">14:06:52</span>  3 rows · 42 ms · illustrative</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="sec" id="keyboard" aria-labelledby="h-keyboard">
   <div class="wrap">
-    <p class="sec-label"><span class="num">04</span>keyboard<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>4</kbd></span></p>
+    <p class="sec-label"><span class="num">05</span>keyboard<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>5</kbd></span></p>
     <h2 id="h-keyboard">Keyboard first, on every keyboard.</h2>
     <p class="lede"><code>g</code>-leader navigation, <code>j</code>/<code>k</code> selection and a command palette that quick-connects to <code>user@host:port</code>. Paste a whole <code>ssh -p 2222 user@host</code> into the palette or the host form and the connection fills itself in. A global hotkey summons the window from anywhere.</p>
 
@@ -377,7 +409,7 @@
 
 <section class="sec" id="keys" aria-labelledby="h-keys">
   <div class="wrap">
-    <p class="sec-label"><span class="num">05</span>keys<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>5</kbd></span></p>
+    <p class="sec-label"><span class="num">06</span>keys<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>6</kbd></span></p>
     <h2 id="h-keys">SSH keys that other clients reject.</h2>
     <p class="lede">Keys arrive mangled: pasted from a chat, saved on Windows, exported from PuTTY. Citadel repairs indentation, CRLF line endings, byte-order marks and collapsed newlines before parsing, and reads OpenSSH, PuTTY <code>.ppk</code>, PKCS#8 and PEM.</p>
 
@@ -428,7 +460,7 @@ AAAAAAAAAAEAAAAzAAAAC3NzaC1lZDI1…
 
 <section class="sec" id="limits" aria-labelledby="h-limits">
   <div class="wrap">
-    <p class="sec-label"><span class="num">06</span>limits<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>6</kbd></span></p>
+    <p class="sec-label"><span class="num">07</span>limits<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>7</kbd></span></p>
     <h2 id="h-limits">Bounded, even when the output is not.</h2>
     <p class="lede">Terminal output is acknowledged after it is rendered, and at most 4 MiB is in flight per terminal. A runaway command cannot flood the interface, and <code>Ctrl+C</code> takes effect immediately.</p>
 
@@ -457,7 +489,7 @@ AAAAAAAAAAEAAAAzAAAAC3NzaC1lZDI1…
 
 <section class="sec" id="security" aria-labelledby="h-security">
   <div class="wrap">
-    <p class="sec-label"><span class="num">07</span>security<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>7</kbd></span></p>
+    <p class="sec-label"><span class="num">08</span>security<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>8</kbd></span></p>
     <h2 id="h-security">Graded locally. Specified in public.</h2>
     <p class="lede">A local audit scores the vault from A to F and says what to fix. Nothing leaves the machine. The cryptography is written down below, and the threat model with its known limitations is in <a href="https://github.com/sepehrmohseni/citadel/blob/main/SECURITY.md">SECURITY.md</a>.</p>
 
@@ -518,7 +550,7 @@ AAAAAAAAAAEAAAAzAAAAC3NzaC1lZDI1…
 
 <section class="sec" id="more" aria-labelledby="h-more">
   <div class="wrap">
-    <p class="sec-label"><span class="num">08</span>more<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>8</kbd></span></p>
+    <p class="sec-label"><span class="num">09</span>more<span class="rule"></span><span class="hint" aria-hidden="true"><kbd>g</kbd><kbd>9</kbd></span></p>
     <h2 id="h-more">Also in the box.</h2>
 
     <div class="cols cols-6-6">

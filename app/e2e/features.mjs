@@ -249,6 +249,148 @@ try {
     await s.app.waitFor("window.__TAURI_INTERNALS__.invoke('prefs_get').then((p) => p.font_family.startsWith('\"DejaVu Sans Mono\"'))", 5000, "font saved");
   });
 
+  await check("the fleet health report reads every host", async () => {
+    await s.app.click('.rail-btn[data-page="fleet"]');
+    await s.app.waitFor("!!document.querySelector('.fleet-cmd')", 5000, "fleet page");
+    await s.app.clickText(".fleet-chips .chip-btn", "#prod3");
+    await s.app.waitFor("document.querySelector('.fleet-count')?.textContent.includes('3 selected')", 5000, "three selected");
+    await s.app.clickText(".fleet-compose button", "health report");
+    await s.app.waitFor("document.querySelectorAll('.hl-row').length === 3 && !document.querySelector('.hl-row.lv-pending')", 40000, "three reports");
+    const rows = await s.app.eval("[...document.querySelectorAll('.hl-row')].map((r) => `${r.className}|${r.innerText}`)");
+    for (const r of rows) {
+      if (r.includes("lv-down")) throw new Error(`a host gave no report: ${r}`);
+      if (!/\d+\.\d+/.test(r) || !/CPU/.test(r)) throw new Error(`row without kernel or CPUs: ${r}`);
+    }
+    await s.app.click(".hl-toggle");
+    await s.app.waitFor("document.querySelector('.hl-raw pre')?.textContent.includes('kernel=')", 5000, "raw probe output");
+    await s.shot("08-health-report");
+  });
+
+  const setField = (label, value) =>
+    s.app.eval(
+      `(() => { const f = [...document.querySelectorAll('.db-form .field')].find((x) => x.querySelector('.field-label')?.textContent === ${JSON.stringify(label)}); const el = f?.querySelector('input, select'); if (!el) return false; el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`,
+    );
+  const visibleTab = ".db-tab:not([hidden])";
+  const closeSqlTabs = async () => {
+    await s.app.eval("(() => { for (const t of [...document.querySelectorAll('.tab')].filter((t) => t.querySelector('.tab-title')?.textContent.startsWith('sql:'))) t.querySelector('.tab-x')?.click(); return true; })()");
+    await pause(300);
+    if (await s.app.eval("document.querySelector('.modal-head h2')?.textContent ?? ''")) {
+      await s.app.eval("(() => { const b = [...document.querySelectorAll('.modal-actions button')].find((x) => /close|discard|roll back/i.test(x.textContent)); b?.click(); return !!b; })()");
+    }
+    await s.app.waitFor("![...document.querySelectorAll('.tab-title')].some((t) => t.textContent.startsWith('sql:'))", 5000, "query tabs closed");
+  };
+
+  await check("databases: a saved connection fails cleanly when nothing listens", async () => {
+    await s.app.click('.rail-btn[data-page="databases"]');
+    await s.app.waitFor("document.querySelector('.page-head h1')?.textContent === 'Databases'", 5000, "databases page");
+    await s.app.clickText(".page-head button", "New connection");
+    await s.app.waitFor("!!document.querySelector('.db-form')", 5000, "connection form");
+    for (const [k, v] of [["Name", "nothing-listens"], ["Server", "127.0.0.1"], ["Port", "1"], ["User", "e2e"]]) {
+      if (!(await setField(k, v))) throw new Error(`no field ${k}`);
+    }
+    await s.app.clickText(".modal-actions button", "Test");
+    await s.app.waitFor("document.querySelector('.db-test.bad')?.textContent.length > 0", 15000, "test failure shown");
+    const why = await s.app.eval("document.querySelector('.db-test').textContent");
+    if (!/refused|connect/i.test(why)) throw new Error(`test said: ${why}`);
+    await s.shot("09-db-test-refused");
+    await s.app.clickText(".modal-actions button", "Save");
+    await s.app.waitFor("[...document.querySelectorAll('.db-row .title')].some((t) => t.textContent.startsWith('nothing-listens'))", 5000, "saved row");
+    const saved = (await s.invoke("db_profiles_list")).find((p) => p.label === "nothing-listens");
+    if (!saved || saved.password_stored || saved.port !== 1 || saved.engine !== "postgres") throw new Error(`saved: ${JSON.stringify(saved)}`);
+    await s.app.clickText(".db-row button", "connect");
+    await s.app.waitFor("document.querySelector('.modal-head h2')?.textContent === 'Connect to nothing-listens'", 10000, "password prompt");
+    await s.app.fill(".scrim.in input", "not-a-real-password");
+    await s.app.clickText(".modal-actions button", "Connect");
+    await s.app.waitFor(`!!document.querySelector('${visibleTab} .dot.err') && /refused|connect/i.test(document.querySelector('${visibleTab} .db-msgs')?.textContent ?? '')`, 15000, "connect error in the tab");
+    await s.shot("10-db-refused-tab");
+    await closeSqlTabs();
+    await s.invoke("db_profile_delete", { id: saved.id });
+  });
+
+  // A live server is optional: CITADEL_E2E_PG=host:port:user:password:database runs the query
+  // scenarios against it. CI has none, so they are skipped there.
+  const pg = process.env.CITADEL_E2E_PG?.split(":");
+  if (pg && pg.length === 5) {
+    const [pgHost, pgPort, pgUser, pgPass, pgDb] = pg;
+    const sql = (text) => s.app.eval(`(() => { const e = document.querySelector('${visibleTab} .db-editor')?.__sqlEditor; if (!e) return false; e.setText(${JSON.stringify(text)}); return true; })()`);
+    const runAll = () => s.app.clickText(`${visibleTab} .db-bar button`, "run all");
+    const idle = () => s.app.waitFor(`!document.querySelector('${visibleTab} .db-bar .btn.danger:not([hidden])') && document.querySelector('${visibleTab} .dot')?.classList.contains('ok')`, 30000, "query finished");
+
+    await check("databases: connect, query, chart and summarise a live PostgreSQL", async () => {
+      await s.app.click('.rail-btn[data-page="databases"]');
+      await s.app.clickText(".page-head button", "New connection");
+      await s.app.waitFor("!!document.querySelector('.db-form')", 5000, "connection form");
+      for (const [k, v] of [["Name", "e2e-pg"], ["Server", pgHost], ["Port", pgPort], ["User", pgUser], ["Database", pgDb], ["Password", pgPass]]) {
+        if (!(await setField(k, v))) throw new Error(`no field ${k}`);
+      }
+      await s.app.clickText(".modal-actions button", "Test");
+      await s.app.waitFor("document.querySelector('.db-test.ok')?.textContent.includes('Connected: PostgreSQL')", 15000, "test ok");
+      await s.app.clickText(".modal-actions button", "Save and connect");
+      await s.app.waitFor(`document.querySelector('${visibleTab} .dot')?.classList.contains('ok') && !!document.querySelector('${visibleTab} .db-editor')?.__sqlEditor`, 20000, "connected tab with editor");
+      await s.app.waitFor(`[...document.querySelectorAll('${visibleTab} .db-node.schema .db-node-name')].some((n) => n.textContent === 'public')`, 10000, "schema tree");
+      await sql(
+        "CREATE TEMP TABLE e2e_sales (region text, month int, amount numeric);\n" +
+          "INSERT INTO e2e_sales VALUES ('north', 1, 120.5), ('north', 2, 80), ('south', 1, 99.25), ('south', 2, 140), ('east', 1, NULL);\n" +
+          "SELECT region, sum(amount) AS total, count(*) AS n FROM e2e_sales GROUP BY region ORDER BY region;",
+      );
+      await runAll();
+      await idle();
+      await s.app.waitFor(`document.querySelectorAll('${visibleTab} .dg-row').length === 3`, 10000, "three result rows");
+      const cells = await s.app.eval(`[...document.querySelectorAll('${visibleTab} .dg-row')].map((r) => [...r.querySelectorAll('.dg-cell:not(.dg-gutter)')].map((c) => c.textContent).join(','))`);
+      if (!cells.includes("north,200.5,2") || !cells.includes("south,239.25,2") || !cells.some((c) => c.startsWith("east,") && c.endsWith(",1"))) throw new Error(`cells: ${JSON.stringify(cells)}`);
+      await s.shot("11-db-grid");
+      await s.app.clickText(`${visibleTab} .db-rbar .segmented button`, "chart");
+      await s.app.waitFor(`document.querySelectorAll('${visibleTab} .db-chart svg rect, ${visibleTab} .db-chart svg path').length >= 2`, 5000, "chart drawn");
+      await s.shot("12-db-chart");
+      await s.app.clickText(`${visibleTab} .db-rbar .segmented button`, "stats");
+      await s.app.waitFor(`document.querySelector('${visibleTab} .db-stats-table')?.textContent.includes('total')`, 5000, "stats table");
+      await s.app.clickText(`${visibleTab} .db-rbar .segmented button`, "grid");
+    });
+
+    await check("databases: errors point at the statement and cancel stops the server", async () => {
+      await sql("SELECT 1;\nSELECT nope FROM e2e_sales;");
+      await runAll();
+      await idle();
+      await s.app.waitFor(`!!document.querySelector('${visibleTab} .cm-sql-error') && /nope/.test(document.querySelector('${visibleTab} .db-msgs')?.textContent ?? '')`, 10000, "error marked in the editor");
+      const marked = await s.app.eval(`document.querySelector('${visibleTab} .cm-sql-error')?.textContent`);
+      if (marked !== "nope") throw new Error(`marked ${JSON.stringify(marked)}`);
+      await s.shot("13-db-error");
+      await sql("SELECT pg_sleep(30);");
+      await runAll();
+      await s.app.waitFor(`!!document.querySelector('${visibleTab} .db-bar .btn.danger:not([hidden])')`, 5000, "cancel offered");
+      const t = Date.now();
+      await pause(600);
+      await s.app.clickText(`${visibleTab} .db-bar button`, "cancel");
+      await idle();
+      if (Date.now() - t > 10000) throw new Error("cancel took too long");
+      await s.app.waitFor(`/cancel/i.test(document.querySelector('${visibleTab} .db-msgs')?.textContent ?? '')`, 5000, "cancel reported");
+    });
+
+    await check("databases: manual commit holds changes until rolled back", async () => {
+      const auto = await s.app.eval(`document.querySelector('${visibleTab} .db-auto')?.textContent ?? ''`);
+      if (auto === "auto-commit on") await s.app.click(`${visibleTab} .db-auto`);
+      await s.app.waitFor(`document.querySelector('${visibleTab} .db-auto')?.textContent === 'auto-commit off'`, 3000, "manual commit");
+      await sql("INSERT INTO e2e_sales VALUES ('west', 3, 1);");
+      await runAll();
+      await idle();
+      await s.app.waitFor(`!document.querySelector('${visibleTab} .db-tx').hidden`, 5000, "transaction open");
+      await s.shot("14-db-transaction");
+      // Closing the tab now asks, and "Keep open" keeps the tab and its transaction.
+      await s.app.eval("(() => { [...document.querySelectorAll('.tab')].find((t) => t.querySelector('.tab-title')?.textContent.startsWith('sql:'))?.querySelector('.tab-x')?.click(); return true; })()");
+      await s.app.waitFor("document.querySelector('.modal-head h2')?.textContent === 'Close e2e-pg?'", 5000, "close guard");
+      await s.app.clickText(".modal-actions button", "Keep open");
+      await pause(300);
+      if (!(await s.app.eval(`!!document.querySelector('${visibleTab}') && !document.querySelector('${visibleTab} .db-tx').hidden`))) throw new Error("the tab or its transaction is gone");
+      await s.app.clickText(`${visibleTab} .db-tx button`, "roll back");
+      await s.app.waitFor(`document.querySelector('${visibleTab} .db-tx').hidden`, 5000, "transaction closed");
+      await sql("SELECT count(*) AS n FROM e2e_sales;");
+      await runAll();
+      await idle();
+      await s.app.waitFor(`document.querySelector('${visibleTab} .dg-row .dg-cell:not(.dg-gutter)')?.textContent === '5'`, 5000, "rolled back count");
+      await closeSqlTabs();
+    });
+  }
+
   await check("no console errors", async () => {
     if (s.app.errors.length) throw new Error(s.app.errors.join("\n"));
   });

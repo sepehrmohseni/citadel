@@ -23,6 +23,7 @@ citadel-ssh.workspace = true
 citadel-telemetry.workspace = true
 citadel-config.workspace = true
 citadel-sync.workspace = true
+citadel-db.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-clipboard-manager.workspace = true

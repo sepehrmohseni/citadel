@@ -21,6 +21,7 @@ secrecy.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+webpki-roots = "1"
 futures.workspace = true
 tokio = { workspace = true, features = ["sync", "time", "rt", "macros", "process", "fs", "io-util"] }
 

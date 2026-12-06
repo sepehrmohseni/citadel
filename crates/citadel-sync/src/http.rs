@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use reqwest::header::{ETAG, HeaderMap};
 use reqwest::{Client, Response, StatusCode};
-use rustls_platform_verifier::BuilderVerifierExt;
 
 use crate::{Result, SyncError};
 
@@ -25,12 +24,10 @@ pub(crate) async fn body(mut resp: Response, cap: usize) -> Result<Vec<u8>> {
 
 pub(crate) fn client() -> Result<Client> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let mut tls = rustls::ClientConfig::builder_with_provider(provider)
+    let builder = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .map_err(|e| SyncError::Transport(e.to_string()))?
-        .with_platform_verifier()
-        .map_err(|e| SyncError::Transport(e.to_string()))?
-        .with_no_client_auth();
+        .map_err(|e| SyncError::Transport(e.to_string()))?;
+    let mut tls = verified(builder)?;
     tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(Client::builder()
         .use_preconfigured_tls(tls)
@@ -38,6 +35,25 @@ pub(crate) fn client() -> Result<Client> {
         .connect_timeout(CONNECT_TIMEOUT)
         .user_agent(concat!("citadel-sync/", env!("CARGO_PKG_VERSION")))
         .build()?)
+}
+
+/// The platform's certificate checks: the system trust store and its revocation data. On Android
+/// the platform verifier needs a JVM handle set up from Kotlin and panics without one, so it uses
+/// Mozilla's root store there. Both paths compile everywhere, so either one is checked on any host.
+fn verified(
+    builder: rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>,
+) -> Result<rustls::ClientConfig> {
+    if cfg!(target_os = "android") {
+        let roots = rustls::RootCertStore {
+            roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+        };
+        return Ok(builder.with_root_certificates(roots).with_no_client_auth());
+    }
+    use rustls_platform_verifier::BuilderVerifierExt;
+    Ok(builder
+        .with_platform_verifier()
+        .map_err(|e| SyncError::Transport(e.to_string()))?
+        .with_no_client_auth())
 }
 
 /// Fetches a small document over HTTPS with the same TLS setup as sync (the platform's certificate
